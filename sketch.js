@@ -1,391 +1,409 @@
-let mergedData = [];
-let isLoading = true;
+// ══════════════════════════════════════════════════════
+// 臺北市即時雨量地圖（p5.js + Mappa + Leaflet）
+// 偵錯版：右側面板顯示所有 API 站名，協助找出未比對者
+// ══════════════════════════════════════════════════════
+let mergedData   = [];   // 已找到座標的測站
+let rawStations  = [];   // API 回傳的全部原始資料
+let isLoading    = true;
 let errorMessage = "";
-let updateTime = ""; // 記錄取得資料的時間
-let myMap;
-let canvas;
+let updateTime   = "";
+let myMap, canvas;
 const mappa = new Mappa('Leaflet');
 
-// Mappa 地圖初始設定 (設定為台北市中心與適合的縮放比例)
 const options = {
-  lat: 25.08,
-  lng: 121.55,
-  zoom: 12,
+  lat: 25.07, lng: 121.54, zoom: 12,
   style: "https://{s}.tile.osm.org/{z}/{x}/{y}.png"
 };
 
-// 台北市雨量觀測站座標資料
-// 資料來源: 中央氣象署開放資料平台
-const stationCoords = {
-    "C0AC70": { "name": "信義", "lon": 121.5646, "lat": 25.037823 },
-    "C0A9F0": { "name": "內湖", "lon": 121.57545, "lat": 25.079422 },
-    "C0AH70": { "name": "松山", "lon": 121.55042, "lat": 25.04871 },
-    "C0A9E0": { "name": "士林", "lon": 121.50302, "lat": 25.090254 },
-    "C0A9C0": { "name": "大安", "lon": 121.51665, "lat": 25.042333 },
-    "C0A9A0": { "name": "大同", "lon": 121.5106, "lat": 25.0632 },
-    "C0AD40": { "name": "石牌", "lon": 121.515, "lat": 25.113 },
-    "C0AC40": { "name": "大屯山", "lon": 121.529, "lat": 25.173 },
-    "C0AC60": { "name": "文山", "lon": 121.559, "lat": 24.999 },
-    "C0AC80": { "name": "松山", "lon": 121.559, "lat": 25.052 },
-    "C0ACA0": { "name": "大直", "lon": 121.549, "lat": 25.077 },
-    "C0AD30": { "name": "貓空", "lon": 121.586, "lat": 24.978 },
-    "C0AI00": { "name": "竹子湖", "lon": 121.543, "lat": 25.162 },
-    "C0A9B0": { "name": "中山", "lon": 121.538, "lat": 25.057 },
-    "C0A9G0": { "name": "南港", "lon": 121.599, "lat": 25.053 },
-    "C0A990": { "name": "萬華", "lon": 121.508, "lat": 25.03, },
-    "C0AD00": { "name": "天母", "lon": 121.517, "lat": 25.133, },
-    "C0AD10": { "name": "菁山", "lon": 121.573, "lat": 25.117, },
-    "C0AD20": { "name": "擎天崗", "lon": 121.589, "lat": 25.117, },
-    "C0AD50": { "name": "鞍部", "lon": 121.533, "lat": 25.183, },
-    "C0AD60": { "name": "坪頂", "lon": 121.56, "lat": 25.193, },
-    "C0AD70": { "name": "風櫃嘴", "lon": 121.602, "lat": 25.15, },
-    "C0AD80": { "name": "福德", "lon": 121.59, "lat": 25.01, },
-    "C0AD90": { "name": "指南", "lon": 121.56, "lat": 24.98, },
+// ── 座標庫（CWA 代碼 + wic.gov.taipei 全區站名）─────
+const COORDS = {
+  // CWA 官方站碼
+  "C0AC70":{"n":"信義",    "lo":121.5646,  "la":25.037823},
+  "C0A9F0":{"n":"內湖",    "lo":121.57545, "la":25.079422},
+  "C0AH70":{"n":"松山CWA", "lo":121.55042, "la":25.04871 },
+  "C0A9E0":{"n":"士林",    "lo":121.50302, "la":25.090254},
+  "C0A9C0":{"n":"大安",    "lo":121.51665, "la":25.042333},
+  "C0A9A0":{"n":"大同",    "lo":121.5106,  "la":25.0632  },
+  "C0AD40":{"n":"石牌",    "lo":121.515,   "la":25.113   },
+  "C0AC40":{"n":"大屯山",  "lo":121.529,   "la":25.173   },
+  "C0AC60":{"n":"文山CWA", "lo":121.559,   "la":24.999   },
+  "C0ACA0":{"n":"大直",    "lo":121.549,   "la":25.077   },
+  "C0AD30":{"n":"貓空CWA", "lo":121.586,   "la":24.978   },
+  "C0AI00":{"n":"竹子湖",  "lo":121.543,   "la":25.162   },
+  "C0A9B0":{"n":"中山CWA", "lo":121.538,   "la":25.057   },
+  "C0A9G0":{"n":"南港CWA", "lo":121.599,   "la":25.053   },
+  "C0A990":{"n":"萬華CWA", "lo":121.508,   "la":25.030   },
+  "C0AD00":{"n":"天母CWA", "lo":121.517,   "la":25.133   },
+  "C0AD10":{"n":"菁山",    "lo":121.573,   "la":25.117   },
+  "C0AD20":{"n":"擎天崗",  "lo":121.589,   "la":25.117   },
+  "C0AD50":{"n":"鞍部",    "lo":121.533,   "la":25.183   },
+  "C0AD60":{"n":"坪頂",    "lo":121.560,   "la":25.193   },
+  "C0AD70":{"n":"風櫃嘴",  "lo":121.602,   "la":25.150   },
+  "C0AD80":{"n":"福德CWA", "lo":121.590,   "la":25.010   },
+  "C0AD90":{"n":"指南CWA", "lo":121.560,   "la":24.980   },
+  // 北投區
+  "北投":     {"lo":121.502,"la":25.132}, "北投國小":{"lo":121.502,"la":25.133},
+  "北投國中": {"lo":121.505,"la":25.131}, "貴子坑":  {"lo":121.472,"la":25.127},
+  "豬母坑":   {"lo":121.465,"la":25.115}, "關渡":    {"lo":121.448,"la":25.122},
+  "洲美":     {"lo":121.493,"la":25.095}, "石牌國小":{"lo":121.516,"la":25.113},
+  "立農":     {"lo":121.496,"la":25.096}, "立農國小":{"lo":121.496,"la":25.097},
+  "大業":     {"lo":121.502,"la":25.119}, "桃源":    {"lo":121.509,"la":25.137},
+  "桃源國小": {"lo":121.510,"la":25.137}, "復興":    {"lo":121.506,"la":25.127},
+  "文化國小": {"lo":121.508,"la":25.129}, "福興":    {"lo":121.498,"la":25.105},
+  // 士林區
+  "士林":     {"lo":121.503,"la":25.090}, "天母":    {"lo":121.517,"la":25.133},
+  "百拉卡":   {"lo":121.543,"la":25.173}, "雙溪":    {"lo":121.568,"la":25.135},
+  "菁山":     {"lo":121.573,"la":25.117}, "擎天崗":  {"lo":121.589,"la":25.117},
+  "劍潭":     {"lo":121.519,"la":25.073}, "劍潭國小":{"lo":121.520,"la":25.074},
+  "至善":     {"lo":121.542,"la":25.094}, "至善國小":{"lo":121.542,"la":25.094},
+  "志清":     {"lo":121.526,"la":25.082}, "志清國小":{"lo":121.527,"la":25.082},
+  "社子":     {"lo":121.489,"la":25.094}, "竹子湖":  {"lo":121.543,"la":25.162},
+  "坪頂":     {"lo":121.560,"la":25.193}, "鞍部":    {"lo":121.533,"la":25.183},
+  "風櫃嘴":   {"lo":121.602,"la":25.150}, "士林國小":{"lo":121.503,"la":25.088},
+  "士林國中": {"lo":121.505,"la":25.090}, "陽明":    {"lo":121.550,"la":25.155},
+  // 內湖區
+  "內湖":     {"lo":121.578,"la":25.079}, "碧山":    {"lo":121.586,"la":25.090},
+  "大湖":     {"lo":121.600,"la":25.073}, "白石湖":  {"lo":121.603,"la":25.109},
+  "金龍":     {"lo":121.598,"la":25.083}, "南湖":    {"lo":121.582,"la":25.072},
+  "南湖國小": {"lo":121.582,"la":25.071}, "南湖國中":{"lo":121.581,"la":25.074},
+  "瑞光":     {"lo":121.566,"la":25.079}, "瑞光國小":{"lo":121.566,"la":25.079},
+  "大直":     {"lo":121.549,"la":25.077}, "成功高中":{"lo":121.567,"la":25.067},
+  "內湖國小": {"lo":121.571,"la":25.081}, "內湖國中":{"lo":121.582,"la":25.074},
+  "麗山":     {"lo":121.591,"la":25.081}, "麗山國小":{"lo":121.591,"la":25.081},
+  "麗山高中": {"lo":121.591,"la":25.082}, "康寧":    {"lo":121.598,"la":25.075},
+  "葫洲":     {"lo":121.595,"la":25.072}, "新明":    {"lo":121.574,"la":25.085},
+  // 南港區
+  "南港":     {"lo":121.607,"la":25.052}, "南港高工":{"lo":121.613,"la":25.048},
+  "五指山":   {"lo":121.637,"la":25.087}, "舊莊":    {"lo":121.638,"la":25.048},
+  "舊莊國小": {"lo":121.638,"la":25.048}, "中研":    {"lo":121.622,"la":25.045},
+  "研究院":   {"lo":121.620,"la":25.045}, "南港國小":{"lo":121.605,"la":25.054},
+  "南港國中": {"lo":121.609,"la":25.054}, "玉成":    {"lo":121.609,"la":25.059},
+  "東新":     {"lo":121.625,"la":25.049}, "重陽":    {"lo":121.612,"la":25.062},
+  // 文山區
+  "木柵":     {"lo":121.557,"la":24.993}, "貓空":    {"lo":121.587,"la":24.978},
+  "福德":     {"lo":121.591,"la":25.010}, "指南宮":  {"lo":121.579,"la":24.977},
+  "指南":     {"lo":121.562,"la":24.980}, "深坑":    {"lo":121.619,"la":24.991},
+  "景美":     {"lo":121.540,"la":24.994}, "景美國小":{"lo":121.540,"la":24.994},
+  "景美女中": {"lo":121.543,"la":24.997}, "木柵國小":{"lo":121.557,"la":24.991},
+  "木柵高工": {"lo":121.562,"la":24.992}, "興隆":    {"lo":121.548,"la":25.003},
+  "興隆國小": {"lo":121.548,"la":25.003}, "萬芳":    {"lo":121.553,"la":25.000},
+  "萬芳國小": {"lo":121.553,"la":24.999}, "政大":    {"lo":121.576,"la":24.988},
+  "政治大學": {"lo":121.576,"la":24.988}, "文山":    {"lo":121.560,"la":25.001},
+  "文山國小": {"lo":121.556,"la":25.005}, "景興":    {"lo":121.542,"la":25.001},
+  "景興國小": {"lo":121.543,"la":25.001}, "螢橋":    {"lo":121.508,"la":25.022},
+  "螢橋國小": {"lo":121.508,"la":25.022}, "秀明":    {"lo":121.560,"la":24.986},
+  // 信義區
+  "信義":     {"lo":121.565,"la":25.038}, "四獸山":  {"lo":121.572,"la":25.037},
+  "吳興":     {"lo":121.563,"la":25.029}, "吳興國小":{"lo":121.563,"la":25.029},
+  "中崙":     {"lo":121.555,"la":25.048}, "中崙國小":{"lo":121.555,"la":25.048},
+  "松友":     {"lo":121.572,"la":25.043}, "信義國小":{"lo":121.563,"la":25.040},
+  "西松":     {"lo":121.568,"la":25.055}, "永吉":    {"lo":121.568,"la":25.042},
+  "永吉國小": {"lo":121.569,"la":25.042}, "三興":    {"lo":121.558,"la":25.024},
+  "三興國小": {"lo":121.558,"la":25.024},
+  // 大安區
+  "大安":     {"lo":121.517,"la":25.042}, "公館":    {"lo":121.534,"la":25.017},
+  "和平":     {"lo":121.522,"la":25.026}, "新生":    {"lo":121.534,"la":25.036},
+  "和平國小": {"lo":121.523,"la":25.026}, "金華":    {"lo":121.534,"la":25.030},
+  "金華國小": {"lo":121.534,"la":25.031}, "大安國小":{"lo":121.536,"la":25.038},
+  "大安國中": {"lo":121.534,"la":25.033}, "建安":    {"lo":121.529,"la":25.036},
+  "建安國小": {"lo":121.530,"la":25.037},
+  // 中正區
+  "中正":     {"lo":121.518,"la":25.032}, "中正國中":{"lo":121.508,"la":25.035},
+  "古亭":     {"lo":121.524,"la":25.020}, "古亭國小":{"lo":121.524,"la":25.019},
+  "中正高中": {"lo":121.527,"la":25.020}, "南門":    {"lo":121.517,"la":25.028},
+  "南門國小": {"lo":121.517,"la":25.028}, "新和":    {"lo":121.510,"la":25.028},
+  "建成":     {"lo":121.513,"la":25.050}, "忠義":    {"lo":121.506,"la":25.038},
+  // 萬華區
+  "萬華":     {"lo":121.508,"la":25.030}, "萬華國中":{"lo":121.502,"la":25.030},
+  "艋舺":     {"lo":121.505,"la":25.040}, "雙園":    {"lo":121.497,"la":25.027},
+  "雙園國小": {"lo":121.497,"la":25.027}, "老松":    {"lo":121.506,"la":25.040},
+  "老松國小": {"lo":121.506,"la":25.040}, "西園":    {"lo":121.499,"la":25.034},
+  // 松山區
+  "松山":     {"lo":121.550,"la":25.049}, "健康":    {"lo":121.561,"la":25.052},
+  "健康國小": {"lo":121.561,"la":25.052}, "三民":    {"lo":121.543,"la":25.058},
+  "三民國小": {"lo":121.543,"la":25.058}, "松山家商":{"lo":121.556,"la":25.051},
+  "松山工農": {"lo":121.552,"la":25.058}, "信義國中":{"lo":121.562,"la":25.044},
+  "中崙高中": {"lo":121.556,"la":25.048}, "民族":    {"lo":121.553,"la":25.056},
+  "敦化":     {"lo":121.551,"la":25.051}, "東光":    {"lo":121.566,"la":25.056},
+  // 中山區
+  "中山":     {"lo":121.538,"la":25.057}, "圓山":    {"lo":121.521,"la":25.073},
+  "大龍":     {"lo":121.513,"la":25.069}, "大龍國小":{"lo":121.513,"la":25.069},
+  "中山國小": {"lo":121.540,"la":25.057}, "中山國中":{"lo":121.535,"la":25.070},
+  "新興":     {"lo":121.531,"la":25.058}, "長安":    {"lo":121.533,"la":25.054},
+  // 大同區
+  "大同":     {"lo":121.511,"la":25.063}, "民生":    {"lo":121.511,"la":25.063},
+  "蓬萊":     {"lo":121.505,"la":25.062}, "蓬萊國小":{"lo":121.505,"la":25.062},
+  "大龍峒":   {"lo":121.514,"la":25.069}, "延平":    {"lo":121.509,"la":25.057},
 };
 
+// 字根比對（去除學校類型後綴）
+const SUFFIX_RE = /[國市立私]*(國小|國中|高中|高工|高職|商工|工商|家商|商職|女中|工農|國中小)/g;
+function coreOf(n) { return n.replace(SUFFIX_RE,"").trim(); }
+
+function findCoords(stNo, stName) {
+  // ① 站碼直接比對
+  if (stNo && COORDS[stNo]) return COORDS[stNo];
+  // ② 站名精確比對
+  if (stName && COORDS[stName]) return COORDS[stName];
+  // ③ 字根精確比對
+  const core = coreOf(stName);
+  if (core && COORDS[core]) return COORDS[core];
+  // ④ 站名包含比對（stName 包含某個鍵名，或鍵名包含 stName）
+  for (const key of Object.keys(COORDS)) {
+    const kn = COORDS[key].n || key;  // 用 .n 或 key 本身作為名稱
+    if (stName === kn || stName.includes(kn) || kn.includes(stName)) return COORDS[key];
+  }
+  // ⑤ 字根包含比對
+  if (core.length >= 2) {
+    for (const key of Object.keys(COORDS)) {
+      const kn = COORDS[key].n || key;
+      const kc = coreOf(kn);
+      if (core === kc || core.includes(kc) || kc.includes(core)) return COORDS[key];
+    }
+  }
+  return null;
+}
+
 function setup() {
-  // 建立全螢幕畫布
   canvas = createCanvas(windowWidth, windowHeight);
-  canvas.style('z-index', '9999'); // 將畫布強制移到最上層
-  canvas.style('pointer-events', 'none'); // 讓滑鼠能穿透畫布去拖曳底層地圖
-  
-  // 初始化 Mappa.js 的地圖並覆蓋在 p5 畫布的底層
+  canvas.style('z-index','9999');
+  canvas.style('pointer-events','none');
   myMap = mappa.tileMap(options);
   myMap.overlay(canvas);
 
-  // 定義台北市即時雨量開放資料 API 位址
-  const targetUrl = "https://wic.gov.taipei/OpenData/API/Rain/Get?stationNo=&loginId=open_rain&dataKey=85452C1D";
-  const proxyRainUrl = `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`;
+  const proxyRain = "https://corsproxy.io/?" +
+    encodeURIComponent("https://wic.gov.taipei/OpenData/API/Rain/Get?stationNo=&loginId=open_rain&dataKey=85452C1D");
+  const proxyInfo = "https://corsproxy.io/?" +
+    encodeURIComponent("https://data.taipei/api/v1/dataset/b2289657-3aa5-4dd6-9e6d-5a9e3ddf7af1?scope=resourceAquire");
 
-  // 加入台北市水利處的「雨量站基本資料」API (這支 API 才有提供各站的經緯度)
-  const stationInfoUrl = "https://data.taipei/api/v1/dataset/b2289657-3aa5-4dd6-9e6d-5a9e3ddf7af1?scope=resourceAquire";
-  const proxyStationUrl = `https://corsproxy.io/?${encodeURIComponent(stationInfoUrl)}`;
-  
-  // 同時抓取「即時雨量」與「測站經緯度座標」兩包資料
   Promise.all([
-    fetch(proxyRainUrl).then(res => {
-      if (!res.ok) throw new Error(`雨量 API 錯誤，狀態碼: ${res.status}`);
-      return res.json();
-    }),
-    fetch(proxyStationUrl).then(res => {
-      if (!res.ok) throw new Error(`座標 API 錯誤，狀態碼: ${res.status}`);
-      return res.json();
-    })
+    fetch(proxyRain).then(r => { if(!r.ok) throw new Error("雨量API "+r.status); return r.json(); }),
+    fetch(proxyInfo).then(r => { if(!r.ok) throw new Error("座標API "+r.status); return r.json(); })
   ])
-  .then(([rainData, stationRes]) => {
-    let rawData = [];
-    // 1. 整理雨量資料
-    if (Array.isArray(rainData)) {
-      rawData = rainData;
-    } else if (rainData.data && Array.isArray(rainData.data)) {
-      rawData = rainData.data;
-    } else if (rainData.list && Array.isArray(rainData.list)) {
-      rawData = rainData.list;
-    } else {
-      rawData = [rainData]; 
-    }
+  .then(([rain, info]) => {
+    // 解析雨量資料
+    let raw = Array.isArray(rain) ? rain : (rain.data||rain.list||[rain]);
+    rawStations = raw;
+    if (raw.length > 0)
+      updateTime = (raw[0].recTime||raw[0].time||"").replace("T"," ");
 
-    // 取得資料時間 (台北市雨量 API 通常為 recTime 或 time)
-    if (rawData.length > 0) {
-      updateTime = rawData[0].recTime || rawData[0].time || rawData[0].Datetime || "未知時間";
-      updateTime = updateTime.replace("T", " "); // 將 T 替換成空白讓時間更易讀
-    }
-
-    // 2. 建立動態座標字典 (將抓下來的測站清單轉為以 STATIONID 為 key 的物件)
-    let dynamicCoords = {};
-    if (stationRes && stationRes.result && stationRes.result.results) {
-      stationRes.result.results.forEach(st => {
-        dynamicCoords[st.STATIONID] = {
-          name: st.NAME,
-          lon: parseFloat(st["經度"]),
-          lat: parseFloat(st["緯度"])
-        };
+    // 嘗試從 data.taipei 建立動態座標（自動偵測 TWD97/WGS84）
+    let dynExtra = {};
+    const infoList = info?.result?.results || info?.data || (Array.isArray(info)?info:[]);
+    if (Array.isArray(infoList)) {
+      infoList.forEach(st => {
+        const x  = parseFloat(st.X||st.TWD97X||st.lon||0);
+        const y  = parseFloat(st.Y||st.TWD97Y||st.lat||0);
+        const id = (st.STATIONID||st.stationNo||"").trim();
+        const nm = (st.NAME||st.name||"").trim();
+        if (!x||!y) return;
+        let lo, la;
+        if (x>100000 && y>1000000)  { const c=twd97(x,y); lo=c.lo; la=c.la; }
+        else if (x>119&&x<123&&y>21&&y<26) { lo=x; la=y; }
+        else return;
+        if (la<21||la>26||lo<119||lo>123) return;
+        const e={lo,la};
+        if (id) dynExtra[id]=e;
+        if (nm) dynExtra["__"+nm]=e;
       });
+      console.log("座標API 動態載入:", Object.keys(dynExtra).length/2, "站");
     }
 
-    // 3. 將雨量資料與動態抓取的座標資料進行比對與合併
-    mergedData = rawData.map(item => {
-      const stNo = item.stationNo || item.StationNo || item.id;
-      const stName = item.stationName || item.StationName || item.name || "未知測站";
-      
-      // 先從動態抓取的字典找，找不到再從程式碼上方預設的 stationCoords 找
-      let coords = dynamicCoords[stNo] || stationCoords[stNo];
-      
-      // 若代碼不吻合，嘗試用站名比對動態字典
-      if (!coords) {
-        const foundKey = Object.keys(dynamicCoords).find(key => 
-          stName.includes(dynamicCoords[key].name) || dynamicCoords[key].name.includes(stName)
-        );
-        if (foundKey) {
-          coords = dynamicCoords[foundKey];
+    // 合併
+    const unmatched=[];
+    mergedData = raw.map(item => {
+      const stNo  = (item.stationNo||item.StationNo||item.id||"").trim();
+      const stName= (item.stationName||item.StationName||item.name||"未知").trim();
+
+      // 先查動態座標
+      let c = dynExtra[stNo] || dynExtra["__"+stName];
+      if (!c) {
+        for (const k of Object.keys(dynExtra)) {
+          if (k.startsWith("__")) continue;
+          const dn=dynExtra[k].n||""; // 動態無 .n，跳過名稱比對
+          if (stNo===k) { c=dynExtra[k]; break; }
         }
       }
+      // 再查本地 COORDS
+      if (!c) c = findCoords(stNo, stName);
 
-      // 如果還是找不到，最後再嘗試比對預設字典
-      if (!coords) {
-        const foundKey = Object.keys(stationCoords).find(key => 
-          stName.includes(stationCoords[key].name) || stationCoords[key].name.includes(stName)
-        );
-        if (foundKey) {
-          coords = stationCoords[foundKey];
-        }
-      }
+      if (c && c.la && c.lo) return {...item, lat:c.la, lon:c.lo, stationName:stName};
+      unmatched.push(stName);
+      return item;
+    }).filter(i => i.lon && i.lat);
 
-      // 合併經緯度
-      if (coords && coords.lat && coords.lon) {
-        return { ...item, ...coords, stationName: stName };
-      }
-      
-      return item; 
-    }).filter(item => item.lon && item.lat); // 嚴格過濾沒有座標的測站
+    console.log(`✅ 顯示 ${mergedData.length}/${raw.length} 站`);
+    if (unmatched.length)
+      console.warn("❌ 未比對（請回報這些站名）:", unmatched.join("、"));
 
     isLoading = false;
   })
-  .catch(error => {
-    console.error("取得資料失敗:", error);
-    errorMessage = error.toString();
-    isLoading = false;
-  });
+  .catch(err => { errorMessage = err.toString(); isLoading = false; });
 }
 
 function draw() {
-  // 使用 clear() 取代 background() 以保持畫布背景透明，這樣才看得到底層的 Mappa 地圖
   clear();
-  
 
-  // 若資料正在載入中，顯示載入文字
   if (isLoading) {
-    fill(0);
-    stroke(255);
-    strokeWeight(3);
-    textAlign(CENTER, CENTER);
-    textSize(32);
-    text("資料載入中... 請稍候", width / 2, height / 2);
+    fill(0); stroke(255); strokeWeight(3);
+    textAlign(CENTER,CENTER); textSize(28);
+    text("資料載入中...",width/2,height/2);
     return;
   }
-  
-  // 若發生錯誤，顯示錯誤訊息
-  if (errorMessage !== "") {
-    fill(255, 100, 100);
-    textAlign(CENTER, CENTER);
-    textSize(32);
-    text("發生錯誤:\n" + errorMessage, width / 2, height / 2);
+  if (errorMessage) {
+    fill(220,50,50); textAlign(CENTER,CENTER); textSize(20);
+    text("錯誤："+errorMessage,width/2,height/2);
     return;
   }
-  
-  // 繪製標題
-  textAlign(LEFT, TOP);
-  textSize(28);
-  fill(0);
-  stroke(255);
-  strokeWeight(4);
-  text("台北市即時雨量地圖", 20, 20);
-  
-  // 顯示資料取得時間
-  textSize(16);
-  strokeWeight(2);
-  text(`資料時間: ${updateTime}`, 20, 55);
 
-  // 記錄目前滑鼠懸停的測站
-  let hoveredStation = null;
+  // 標題
+  textAlign(LEFT,TOP); textSize(24);
+  fill(0); stroke(255); strokeWeight(4);
+  text("台北市即時雨量地圖",20,18);
+  textSize(13); strokeWeight(2);
+  text("資料時間："+updateTime,20,48);
+  text("顯示 "+mergedData.length+" / "+rawStations.length+" 站",20,65);
 
-  // 繪製測站資料
-  for (let i = 0; i < mergedData.length; i++) {
-    const station = mergedData[i];
-
-    // 使用 Mappa 的 latLngToPixel() 函數將經緯度轉換為畫布上的 XY 座標
-    const pos = myMap.latLngToPixel(station.lat, station.lon);
-    if (pos.x === undefined || pos.y === undefined) continue;
-    const x = pos.x;
-    const y = pos.y;
-
-    // 繪製測站的圓點 (支援不同大小寫的屬性，加上 || 0 防呆)
-    const rawRain = (station.rain !== undefined) ? station.rain : station.Rain;
-    const rainAmount = parseFloat(rawRain) || 0;
-    
-    // 根據雨量大小設定圓圈顏色 (氣象局常見雨量分級)
-    let rainColor;
-    if (rainAmount === 0) {
-      rainColor = color(200, 200, 200, 150); // 無雨 (半透明灰色)
-    } else if (rainAmount < 10) {
-      rainColor = color(50, 200, 50, 220);   // 小雨 (綠色)
-    } else if (rainAmount < 30) {
-      rainColor = color(255, 200, 0, 220);   // 中雨 (黃色)
-    } else if (rainAmount < 50) {
-      rainColor = color(255, 120, 0, 220);   // 大雨 (橘色)
-    } else if (rainAmount < 100) {
-      rainColor = color(255, 50, 50, 220);   // 豪雨 (紅色)
-    } else {
-      rainColor = color(150, 0, 150, 220);   // 大豪雨 (紫色)
-    }
-    fill(rainColor);
-    stroke(255, 0, 0); // 圓的框線改為紅色
-    strokeWeight(2);
-    
-    // 圓點大小也隨著雨量變化 (將原本的 10~25 放大為 20~60)
-    const circleSize = map(rainAmount, 0, 50, 20, 60, true);
-    ellipse(x, y, circleSize, circleSize);
-
-    // 檢查滑鼠是否停留在這顆圓點上
-    const d = dist(mouseX, mouseY, x, y);
-    if (d < circleSize / 2 + 5) {
-      hoveredStation = { ...station, x, y, rainAmount };
-    }
+  let hovered=null;
+  // 繪製已比對的測站圓點
+  for (let i=0;i<mergedData.length;i++) {
+    const s=mergedData[i];
+    const pos=myMap.latLngToPixel(s.lat,s.lon);
+    if (!pos||pos.x===undefined) continue;
+    const x=pos.x,y=pos.y;
+    const rain=parseFloat(s.rain??s.Rain)||0;
+    let rc;
+    if      (rain===0)  rc=color(200,200,200,160);
+    else if (rain<10)   rc=color(50,200,50,220);
+    else if (rain<30)   rc=color(255,200,0,220);
+    else if (rain<50)   rc=color(255,120,0,220);
+    else if (rain<100)  rc=color(255,50,50,220);
+    else                rc=color(150,0,150,220);
+    fill(rc); stroke(200,0,0); strokeWeight(2);
+    const sz=map(rain,0,50,20,60,true);
+    ellipse(x,y,sz,sz);
+    // 站名標籤
+    noStroke(); fill(0,0,0,180);
+    textSize(11); textAlign(CENTER,TOP);
+    text(s.stationName,x,y+sz/2+2);
+    if (dist(mouseX,mouseY,x,y)<sz/2+5)
+      hovered={...s,x,y,rain};
   }
 
-  // 繪製右下角的雨量圖例
+  textAlign(LEFT);
   drawLegend();
+  drawStationPanel();   // ← 右側全站清單（關鍵偵錯工具）
 
-  // 將懸停資訊留到最後才畫，確保它會在最上層不會被其他點蓋住
-  if (hoveredStation) {
-    // 顯示該站詳細資訊 (包含站名與雨量)
-    const infoText = `站名: ${hoveredStation.stationName}\n雨量: ${hoveredStation.rainAmount} mm`;
-    const textW = 120;
-    const textH = 45;
-    
-    fill(0, 0, 0, 200);
+  if (hovered) {
+    fill(0,0,0,210); noStroke();
+    rect(hovered.x+15,hovered.y-26,160,52,8);
+    fill(255); textAlign(LEFT,CENTER); textSize(14);
+    text("站名: "+hovered.stationName+"\n雨量: "+hovered.rain+" mm",hovered.x+24,hovered.y);
+    if (hovered.rain===0) drawSun();
+  }
+}
+
+// ── 右側站名總覽面板（顯示所有 API 站，已比對✓ 未比對✗）─
+function drawStationPanel() {
+  if (!rawStations.length) return;
+  const PW=230, LH=18, PAD=8;
+  const PH=Math.min(rawStations.length*LH+PAD*2+24, height-20);
+  const PX=width-PW-8, PY=10;
+
+  fill(255,255,255,225); stroke(180,180,180); strokeWeight(1);
+  rect(PX,PY,PW,PH,6);
+
+  noStroke(); fill(50,50,50); textSize(12); textAlign(LEFT,TOP);
+  text("全部測站（"+rawStations.length+"站）", PX+PAD, PY+PAD);
+  text("✓=已定位  ✗=需加入座標庫", PX+PAD, PY+PAD+14);
+
+  // 裁切區域
+  drawingContext.save();
+  drawingContext.beginPath();
+  drawingContext.rect(PX, PY+PAD+28, PW, PH-PAD*2-30);
+  drawingContext.clip();
+
+  rawStations.forEach((s,i) => {
+    const stName=(s.stationName||s.StationName||s.name||"?").trim();
+    const rain  = parseFloat(s.rain??s.Rain)||0;
+    const matched= mergedData.some(m=>m.stationName===stName);
+    const y2=PY+PAD+30+i*LH;
+    if (y2+LH>PY+PH) return;
+
+    // 背景
     noStroke();
-    rect(hoveredStation.x + 15, hoveredStation.y - textH / 2, textW, textH, 8);
-    
-    fill(255);
-    textAlign(LEFT, CENTER);
-    textSize(14);
-    text(infoText, hoveredStation.x + 25, hoveredStation.y);
+    fill(matched?[230,255,230,200]:[255,230,230,200]);
+    rect(PX+3, y2, PW-6, LH-1, 2);
 
-    // 若雨量為 0，在右上角顯示大太陽動畫
-    if (hoveredStation.rainAmount === 0) {
-      drawSunAnimation();
-    }
-  }
+    // ✓ / ✗
+    fill(matched?[0,130,0]:[180,0,0]);
+    textSize(10); textAlign(LEFT,CENTER);
+    text(matched?"✓":"✗", PX+PAD, y2+LH/2);
+
+    // 站名
+    fill(30); text(stName, PX+PAD+16, y2+LH/2);
+
+    // 雨量
+    fill(80);
+    textAlign(RIGHT,CENTER);
+    text(rain.toFixed(1)+"mm", PX+PW-6, y2+LH/2);
+    textAlign(LEFT,CENTER);
+  });
+
+  drawingContext.restore();
 }
 
-// 繪製右上角的大太陽動畫
-function drawSunAnimation() {
-  push();
-  // 座標移到右上角
-  translate(width - 100, 100);
-  
-  // 根據 frameCount 讓太陽轉動
-  rotate(frameCount * 0.02);
-  
-  // 畫太陽主體
-  fill(255, 204, 0);
-  stroke(255, 153, 0);
-  strokeWeight(4);
-  ellipse(0, 0, 60, 60);
-  
-  // 畫太陽的 8 道光芒
-  for (let i = 0; i < 8; i++) {
-    line(0, -40, 0, -65);
-    rotate(PI / 4); // 每次旋轉 45 度 (PI / 4)
-  }
-  pop();
-
-  // 在太陽下方加上文字提示
-  push();
-  fill(255, 204, 0);
-  stroke(0);
-  strokeWeight(3);
-  textSize(22);
-  textAlign(CENTER, TOP);
-  text("晴天大太陽！", width - 100, 180);
-  pop();
-}
-
-// 繪製右下角雨量圖例
 function drawLegend() {
-  push();
-  // 將原點移動到畫面右下角 (預留寬高空間)
-  translate(width - 140, height - 190);
-  
-  // 繪製半透明背景白框
-  fill(255, 255, 255, 220);
-  stroke(200);
-  strokeWeight(1);
-  rect(0, 0, 120, 170, 8);
-  
-  // 繪製標題
-  fill(0);
-  noStroke();
-  textSize(14);
-  textAlign(CENTER, TOP);
-  text("雨量圖例 (mm)", 60, 10);
-  
-  // 定義級距與顏色對應 (與 draw 函數內的設定保持一致)
-  const legendData = [
-    { label: "無雨 (0)", c: color(200, 200, 200, 150) },
-    { label: "小雨 (<10)", c: color(50, 200, 50, 220) },
-    { label: "中雨 (10-30)", c: color(255, 200, 0, 220) },
-    { label: "大雨 (30-50)", c: color(255, 120, 0, 220) },
-    { label: "豪雨 (50-100)", c: color(255, 50, 50, 220) },
-    { label: "大豪雨 (>100)", c: color(150, 0, 150, 220) }
+  push(); translate(width-PW()-8-150, height-190);
+  fill(255,255,255,220); stroke(200); strokeWeight(1); rect(0,0,130,170,8);
+  fill(0); noStroke(); textSize(13); textAlign(CENTER,TOP); text("雨量圖例(mm)",65,8);
+  const ld=[
+    {l:"無雨(0)",      c:color(200,200,200,160)},
+    {l:"小雨(<10)",    c:color(50,200,50,220)  },
+    {l:"中雨(10-30)",  c:color(255,200,0,220)  },
+    {l:"大雨(30-50)",  c:color(255,120,0,220)  },
+    {l:"豪雨(50-100)", c:color(255,50,50,220)  },
+    {l:"大豪雨(>100)", c:color(150,0,150,220)  }
   ];
-  
-  textAlign(LEFT, CENTER);
-  textSize(12);
-  for (let i = 0; i < legendData.length; i++) {
-    let yPos = 40 + i * 22;
-    fill(legendData[i].c);
-    stroke(255, 0, 0); // 圖例的圓圈框線也改為紅色
-    strokeWeight(1);
-    ellipse(20, yPos, 14, 14);
-    
-    fill(0);
-    noStroke();
-    text(legendData[i].label, 35, yPos);
+  textAlign(LEFT,CENTER); textSize(11);
+  for (let i=0;i<ld.length;i++) {
+    fill(ld[i].c); stroke(200,0,0); strokeWeight(1); ellipse(16,40+i*22,14,14);
+    fill(0); noStroke(); text(ld[i].l,30,40+i*22);
   }
   pop();
 }
 
-// 當瀏覽器視窗大小改變時，自動重新調整畫布大小，維持全螢幕狀態
-function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
+function PW(){return 230;}  // 右側面板寬
+
+function drawSun(){
+  push(); translate(width-PW()-8-80,90); rotate(frameCount*0.02);
+  fill(255,204,0); stroke(255,153,0); strokeWeight(4); ellipse(0,0,60,60);
+  for(let i=0;i<8;i++){line(0,-40,0,-65);rotate(PI/4);}
+  pop();
+  push(); fill(255,204,0); stroke(0); strokeWeight(2);
+  textSize(18); textAlign(CENTER,TOP);
+  text("晴天大太陽！",width-PW()-8-80,150); pop();
 }
 
-// TWD97 轉 WGS84 經緯度公式
-function twd97_to_latlng(x, y) {
-  const a = 6378137.0;
-  const b = 6356752.314245;
-  const lon0 = 121 * Math.PI / 180;
-  const k0 = 0.9999;
-  const dx = 250000;
-  
-  const e = Math.sqrt(1 - Math.pow(b, 2) / Math.pow(a, 2));
-  x -= dx;
-  
-  const M = y / k0;
-  const mu = M / (a * (1.0 - Math.pow(e, 2) / 4.0 - 3.0 * Math.pow(e, 4) / 64.0 - 5.0 * Math.pow(e, 6) / 256.0));
-  const e1 = (1.0 - Math.sqrt(1.0 - Math.pow(e, 2))) / (1.0 + Math.sqrt(1.0 - Math.pow(e, 2)));
-  
-  const J1 = 3.0 * e1 / 2.0 - 27.0 * Math.pow(e1, 3) / 32.0;
-  const J2 = 21.0 * Math.pow(e1, 2) / 16.0 - 55.0 * Math.pow(e1, 4) / 32.0;
-  const J3 = 151.0 * Math.pow(e1, 3) / 96.0;
-  const J4 = 1097.0 * Math.pow(e1, 4) / 512.0;
-  
-  const fp = mu + J1 * Math.sin(2.0 * mu) + J2 * Math.sin(4.0 * mu) + J3 * Math.sin(6.0 * mu) + J4 * Math.sin(8.0 * mu);
-  
-  const e2 = Math.pow(e * a / b, 2);
-  const C1 = Math.pow(e2 * Math.cos(fp), 2);
-  const T1 = Math.pow(Math.tan(fp), 2);
-  const R1 = a * (1.0 - Math.pow(e, 2)) / Math.pow(1.0 - Math.pow(e * Math.sin(fp), 2), 1.5);
-  const N1 = a / Math.sqrt(1.0 - Math.pow(e * Math.sin(fp), 2));
-  const D = x / (N1 * k0);
-  
-  const Q1 = N1 * Math.tan(fp) / R1;
-  const Q2 = Math.pow(D, 2) / 2.0;
-  const Q3 = (5.0 + 3.0 * T1 + 10.0 * C1 - 4.0 * Math.pow(C1, 2) - 9.0 * e2) * Math.pow(D, 4) / 24.0;
-  const Q4 = (61.0 + 90.0 * T1 + 298.0 * C1 + 45.0 * Math.pow(T1, 2) - 3.0 * Math.pow(C1, 2) - 252.0 * e2) * Math.pow(D, 6) / 720.0;
-  
-  let lat = fp - Q1 * (Q2 - Q3 + Q4);
-  
-  const Q5 = D;
-  const Q6 = (1.0 + 2.0 * T1 + C1) * Math.pow(D, 3) / 6.0;
-  const Q7 = (5.0 - 2.0 * C1 + 28.0 * T1 - 3.0 * Math.pow(C1, 2) + 8.0 * e2 + 24.0 * Math.pow(T1, 2)) * Math.pow(D, 5) / 120.0;
-  
-  let lon = lon0 + (Q5 - Q6 + Q7) / Math.cos(fp);
-  
-  lat = lat * 180 / Math.PI;
-  lon = lon * 180 / Math.PI;
-  
-  return { lat: lat, lon: lon };
+function windowResized(){resizeCanvas(windowWidth,windowHeight);}
+
+// TWD97 → WGS84
+function twd97(x,y){
+  const a=6378137,b=6356752.314245,lon0=121*Math.PI/180,k0=0.9999,dx=250000;
+  const e=Math.sqrt(1-b*b/(a*a)); x-=dx;
+  const M=y/k0,mu=M/(a*(1-e*e/4-3*Math.pow(e,4)/64-5*Math.pow(e,6)/256));
+  const e1=(1-Math.sqrt(1-e*e))/(1+Math.sqrt(1-e*e));
+  const fp=mu+(3*e1/2-27*Math.pow(e1,3)/32)*Math.sin(2*mu)
+              +(21*e1*e1/16-55*Math.pow(e1,4)/32)*Math.sin(4*mu)
+              +(151*Math.pow(e1,3)/96)*Math.sin(6*mu)
+              +(1097*Math.pow(e1,4)/512)*Math.sin(8*mu);
+  const e2=Math.pow(e*a/b,2),C1=Math.pow(e2*Math.cos(fp),2),T1=Math.pow(Math.tan(fp),2);
+  const N1=a/Math.sqrt(1-Math.pow(e*Math.sin(fp),2)),D=x/(N1*k0);
+  const R1=a*(1-e*e)/Math.pow(1-Math.pow(e*Math.sin(fp),2),1.5);
+  const Q1=N1*Math.tan(fp)/R1;
+  const lat=fp-Q1*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*e2)*Math.pow(D,4)/24
+                         +(61+90*T1+298*C1+45*T1*T1-3*C1*C1-252*e2)*Math.pow(D,6)/720);
+  const lon=lon0+(D-(1+2*T1+C1)*D*D*D/6
+                   +(5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*Math.pow(D,5)/120)/Math.cos(fp);
+  return {lo:lon*180/Math.PI, la:lat*180/Math.PI};
 }
